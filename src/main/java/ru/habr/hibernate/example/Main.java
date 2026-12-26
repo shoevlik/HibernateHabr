@@ -8,6 +8,7 @@ import org.slf4j.LoggerFactory;
 import ru.habr.hibernate.example.dto.ParsedPublicationDto;
 import ru.habr.hibernate.example.mapper.PublicationMapper;
 import ru.habr.hibernate.example.parser.HabrParser;
+import ru.habr.hibernate.example.parser.JsoupHabrParser;
 import ru.habr.hibernate.example.parser.MockHabrParser;
 import ru.habr.hibernate.example.repository.AuthorRepository;
 import ru.habr.hibernate.example.repository.CategoryRepository;
@@ -61,9 +62,8 @@ public class Main {
                     publicationRepository,
                     publicationMapper
             );
-
-            // На этапе 7 используем mock-парсер
-            HabrParser habrParser = new MockHabrParser();
+            HabrParser habrParser = new JsoupHabrParser();
+            //HabrParser habrParser = new MockHabrParser();
 
             //scheduler = Executors.newSingleThreadScheduledExecutor();
 
