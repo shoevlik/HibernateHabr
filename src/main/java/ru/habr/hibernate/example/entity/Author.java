@@ -21,7 +21,7 @@ public class Author {
     private String nickname;
     @Column(name = "name", length = 128, nullable = false)
     private String name;
-    @Column(name = "rating", precision = 3, scale = 2)
+    @Column(name = "rating", precision = 10, scale = 2)
     private BigDecimal rating;
     @Column(name = "followers_count")
     private Integer followersCount;
