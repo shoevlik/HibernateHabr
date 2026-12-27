@@ -45,9 +45,7 @@ public class SyncScheduler {
                     log.info("[{}] Новых данных не получено.", LocalDateTime.now());
                 }
             } catch (Exception e) {
-                // Обязательно ловим, иначе планировщик остановится
-                log.error("Ошибка во время выполнения задачи по расписанию: {}",
-                        e.getMessage(), e);
+                log.error("Ошибка во время выполнения задачи по расписанию: {}", e.getMessage(), e);
             }
         };
 

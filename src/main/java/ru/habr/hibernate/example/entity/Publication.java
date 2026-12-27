@@ -10,7 +10,7 @@ import java.util.Objects;
 import java.util.Set;
 
 @Entity
-@Audited.Table(name = "publications")
+@Table(name = "publications")
 @Getter
 @Setter
 @NoArgsConstructor

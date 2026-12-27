@@ -9,7 +9,7 @@ import org.jsoup.select.Elements;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import ru.habr.hibernate.example.dto.ParsedPublicationDto;
-
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
@@ -22,36 +22,58 @@ public class JsoupHabrParser implements HabrParser {
 
     private static final String BASE_URL = "https://habr.com/ru/articles/";
 
+    private final PageLoader pageLoader;
+
+    public JsoupHabrParser() {
+        this(JsoupHabrParser::defaultLoadPage);
+    }
+
+    public JsoupHabrParser(PageLoader pageLoader) {
+        this.pageLoader = pageLoader;
+    }
+
+    private static Document defaultLoadPage(String url) throws IOException {
+        return Jsoup.connect(url)
+                .userAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+                .timeout(15_000)
+                .get();
+    }
+
     @Override
     public List<ParsedPublicationDto> parseArticles() {
         List<ParsedPublicationDto> result = new ArrayList<>();
 
         try {
-            Document document = Jsoup.connect(BASE_URL)
-                    .userAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
-                    .timeout(15_000)
-                    .get();
-
-            Elements articles = document.select("article.tm-articles-list__item");
-            log.info("Найдено карточек статей на странице: {}", articles.size());
-
-            for (Element article : articles) {
-                try {
-                    ParsedPublicationDto dto = parseArticle(article);
-                    if (dto != null) {
-                        result.add(dto);
-                    }
-                } catch (Exception e) {
-                    log.error("Ошибка парсинга одной статьи: {}", e.getMessage(), e);
-                }
-            }
-
+            Document document = pageLoader.load(BASE_URL);
+            result = parseDocument(document);
             log.info("Успешно спарсено статей: {}", result.size());
-
         } catch (Exception e) {
             log.error("Ошибка получения страницы Habr: {}", e.getMessage(), e);
         }
 
+        return result;
+    }
+
+    public List<ParsedPublicationDto> parseHtml(String html) {
+        Document document = Jsoup.parse(html);
+        return parseDocument(document);
+    }
+
+    public List<ParsedPublicationDto> parseDocument(Document document) {
+        List<ParsedPublicationDto> result = new ArrayList<>();
+        Elements articles = document.select("article.tm-articles-list__item");
+        log.info("Найдено карточек статей на странице: {}", articles.size());
+
+        for (Element article : articles) {
+            try {
+                ParsedPublicationDto dto = parseArticle(article);
+                if (dto != null) {
+                    result.add(dto);
+                }
+            } catch (Exception e) {
+                log.error("Ошибка парсинга статьи: {}", e.getMessage(), e);
+            }
+        }
         return result;
     }
 
@@ -67,18 +89,14 @@ public class JsoupHabrParser implements HabrParser {
         String fullTextUrl = normalizeUrl(href);
 
         ParsedPublicationDto.ParsedAuthorDto authorDto = parseAuthor(article);
-
         LocalDateTime publishedAt = parsePublishedAt(article);
-
         Integer readingTime = parseReadingTime(article);
-
         Integer viewsCount = parseViewsCount(article);
 
         Element previewEl = article.selectFirst(".lead");
         String previewText = previewEl != null ? previewEl.text().trim() : "";
 
         String imageUrl = parseImageUrl(article);
-
         List<ParsedPublicationDto.ParsedCategoryDto> categories = parseCategories(article);
 
         return new ParsedPublicationDto(
@@ -111,11 +129,12 @@ public class JsoupHabrParser implements HabrParser {
         return new ParsedPublicationDto.ParsedAuthorDto(
                 nickname,
                 name,
-                stats.rating,
-                stats.followersCount
+                stats.rating(),
+                stats.followersCount()
         );
     }
-    private AuthorStats fetchAuthorStats(String nickname) {
+
+    protected AuthorStats fetchAuthorStats(String nickname) {
         try {
             String url = "https://habr.com/kek/v2/users/" + nickname + "/card";
             String json = Jsoup.connect(url)
@@ -133,8 +152,9 @@ public class JsoupHabrParser implements HabrParser {
             }
 
             int followers = 0;
-            if (root.has("followers") && !root.get("followers").isNull()) {
-                followers = root.get("followers").asInt();
+            JsonNode followStats = root.get("followStats");
+            if (followStats != null && followStats.has("followersCount")) {
+                followers = followStats.get("followersCount").asInt();
             }
 
             return new AuthorStats(rating, followers);
@@ -144,7 +164,7 @@ public class JsoupHabrParser implements HabrParser {
         }
     }
 
-    private record AuthorStats(BigDecimal rating, int followersCount) {}
+    record AuthorStats(BigDecimal rating, int followersCount) {}
 
     private LocalDateTime parsePublishedAt(Element article) {
         Element timeEl = article.selectFirst("time[datetime]");
@@ -174,10 +194,7 @@ public class JsoupHabrParser implements HabrParser {
 
     private Integer parseReadingTime(Element article) {
         Element el = article.selectFirst(".tm-article-reading-time__label");
-        if (el == null) {
-            return null;
-        }
-        return extractFirstInteger(el.text());
+        return el == null ? null : extractFirstInteger(el.text());
     }
 
     private Integer parseViewsCount(Element article) {
@@ -230,17 +247,6 @@ public class JsoupHabrParser implements HabrParser {
             String slug = extractSlug(hub.attr("href"), title);
             categories.add(new ParsedPublicationDto.ParsedCategoryDto(slug, title));
         }
-
-//        if (categories.isEmpty()) {
-//            Elements tags = article.select("a.tm-tags__tag");
-//            for (Element tag : tags) {
-//                String title = tag.text().trim();
-//                if (title.isEmpty()) continue;
-//
-//                String slug = extractSlug(tag.attr("href"), title);
-//                categories.add(new ParsedPublicationDto.ParsedCategoryDto(slug, title));
-//            }
-//        }
 
         return categories;
     }

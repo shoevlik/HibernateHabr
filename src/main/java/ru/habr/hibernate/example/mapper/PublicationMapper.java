@@ -59,10 +59,8 @@ public class PublicationMapper {
         return publication;
     }
 
-    public void updatePublicationEntity(Publication publication,
-                                        ParsedPublicationDto dto,
-                                        Author author,
-                                        Set<Category> categories) {
+    public void updatePublicationEntity(Publication publication, ParsedPublicationDto dto,
+                                        Author author, Set<Category> categories) {
         publication.setTitle(dto.title());
         publication.setPublishedAt(dto.publishedAt());
         publication.setReadingTime(dto.readingTime());

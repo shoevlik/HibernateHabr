@@ -30,7 +30,7 @@ public class HabrApplication {
 
         try {
             sessionFactory = new Configuration()
-                    .configure()
+                    .configure("hibernate.cfg.xml")
                     .buildSessionFactory();
             log.info("SessionFactory успешно создан");
 
@@ -49,7 +49,6 @@ public class HabrApplication {
 
             HabrSyncService syncService = new HabrSyncService(articleUpsertService);
 
-            // Задание 8: реальный парсер (при необходимости можно подменить на MockHabrParser)
             HabrParser parser = new JsoupHabrParser();
 
             scheduler = SyncScheduler.createDefault(parser, syncService);
@@ -57,7 +56,6 @@ public class HabrApplication {
 
             registerShutdownHook(sessionFactory, scheduler, webServer);
 
-            // Держим приложение запущенным до Stop / Ctrl+C
             Thread.currentThread().join();
 
         } catch (InterruptedException e) {
