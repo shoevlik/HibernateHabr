@@ -9,6 +9,7 @@ import org.jsoup.select.Elements;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import ru.habr.hibernate.example.dto.ParsedPublicationDto;
+import ru.habr.hibernate.example.parser.HabrSettings;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -22,17 +23,23 @@ public class JsoupHabrParser implements HabrParser {
 
     private static final String BASE_URL = "https://habr.com/ru/articles/";
 
+    private final HabrSettings settings;
     private final PageLoader pageLoader;
 
     public JsoupHabrParser() {
-        this(JsoupHabrParser::defaultLoadPage);
+        this(new HabrSettings(1, 2), JsoupHabrParser::defaultLoad);
     }
 
-    public JsoupHabrParser(PageLoader pageLoader) {
+    public JsoupHabrParser(HabrSettings settings) {
+        this(settings, JsoupHabrParser::defaultLoad);
+    }
+
+    public JsoupHabrParser(HabrSettings settings, PageLoader pageLoader) {
+        this.settings = settings;
         this.pageLoader = pageLoader;
     }
 
-    private static Document defaultLoadPage(String url) throws IOException {
+    private static Document defaultLoad(String url) throws IOException {
         return Jsoup.connect(url)
                 .userAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
                 .timeout(15_000)
@@ -43,20 +50,34 @@ public class JsoupHabrParser implements HabrParser {
     public List<ParsedPublicationDto> parseArticles() {
         List<ParsedPublicationDto> result = new ArrayList<>();
 
-        try {
-            Document document = pageLoader.load(BASE_URL);
-            result = parseDocument(document);
-            log.info("Успешно спарсено статей: {}", result.size());
-        } catch (Exception e) {
-            log.error("Ошибка получения страницы Habr: {}", e.getMessage(), e);
+        for (int page = settings.getStartPage(); page <= settings.getEndPage(); page++) {
+            String url = settings.getPageUrl(page);
+            log.info("Парсинг страницы {}: {}", page, url);
+
+            try {
+                Document document = pageLoader.load(url);
+                List<ParsedPublicationDto> pageResult = parseDocument(document);
+                result.addAll(pageResult);
+
+                if (page < settings.getEndPage()) {
+                    Thread.sleep(1000);
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                log.error("Парсинг был прерван: {}", e.getMessage(), e);
+                break;
+            } catch (Exception e) {
+                log.error("Ошибка загрузки/парсинга страницы {} ({}): {}",
+                        page, url, e.getMessage(), e);
+            }
         }
 
+        log.info("Всего собрано статей со всех страниц: {}", result.size());
         return result;
     }
 
     public List<ParsedPublicationDto> parseHtml(String html) {
-        Document document = Jsoup.parse(html);
-        return parseDocument(document);
+        return parseDocument(Jsoup.parse(html));
     }
 
     public List<ParsedPublicationDto> parseDocument(Document document) {

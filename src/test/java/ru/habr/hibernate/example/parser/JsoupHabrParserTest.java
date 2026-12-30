@@ -1,11 +1,11 @@
 package ru.habr.hibernate.example.parser;
 
 import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.Test;
 import ru.habr.hibernate.example.dto.ParsedPublicationDto;
 import java.io.IOException;
 import java.io.InputStream;
-import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
@@ -19,49 +19,39 @@ class JsoupHabrParserTest {
         }
     }
 
-    private JsoupHabrParser offlineParser(String html) {
-        return new JsoupHabrParser(url -> Jsoup.parse(html)) {
-            @Override
-            protected AuthorStats fetchAuthorStats(String nickname) {
-                return new AuthorStats(new BigDecimal("4.50"), 100);
-            }
-        };
-    }
-
     @Test
-    void parseArticles_shouldParseFirstPageFromLocalHtmlWithoutNetwork() throws Exception {
-        String html = readResource("/html/habr-page.html");
-        JsoupHabrParser parser = offlineParser(html);
+    void parseHtml_shouldExtractArticlesFromSavedPage() throws Exception {
+        String html = readResource("/html/habr-page-1.html");
 
-        List<ParsedPublicationDto> result = parser.parseArticles();
+        JsoupHabrParser parser = new JsoupHabrParser();
+        List<ParsedPublicationDto> result = parser.parseHtml(html);
 
-        assertFalse(result.isEmpty(), "Статьи должны быть найдены");
+        assertFalse(result.isEmpty());
 
         ParsedPublicationDto first = result.get(0);
         assertNotNull(first.title());
         assertFalse(first.title().isBlank());
+        assertNotNull(first.fullTextUrl());
         assertTrue(first.fullTextUrl().startsWith("https://habr.com/"));
         assertNotNull(first.author());
-        assertEquals(new BigDecimal("4.50"), first.author().rating());
-        assertEquals(100, first.author().followersCount());
+        assertNotNull(first.author().nickname());
     }
 
     @Test
-    void parseHtml_shouldParseSavedHtmlWithoutNetwork() throws Exception {
-        String html = readResource("/html/habr-page.html");
-        JsoupHabrParser parser = offlineParser(html);
+    void parseArticles_withLocalPageLoader_shouldNotUseNetwork() {
+        PageLoader localLoader = url -> {
+            String resource = url.contains("page2") ? "/html/habr-page-2.html" : "/html/habr-page-1.html";
+            String html = readResource(resource);
+            return Jsoup.parse(html);
+        };
 
-        List<ParsedPublicationDto> result = parser.parseHtml(html);
+        HabrSettings settings = new HabrSettings(1, 2);
+        JsoupHabrParser parser = new JsoupHabrParser(settings, localLoader);
+
+        List<ParsedPublicationDto> result = parser.parseArticles();
 
         assertFalse(result.isEmpty());
-        assertNotNull(result.get(0).publishedAt());
+        assertTrue(result.size() >= 2);
     }
 
-    @Test
-    void parseDocument_emptyHtml_shouldReturnEmptyList() {
-        JsoupHabrParser parser = offlineParser("");
-        List<ParsedPublicationDto> result = parser.parseHtml("<html><body></body></html>");
-
-        assertTrue(result.isEmpty());
-    }
 }

@@ -50,8 +50,7 @@ class SyncSchedulerTest {
         assertDoesNotThrow(task::run);
 
         ParsedPublicationDto dto = mock(ParsedPublicationDto.class);
-        doReturn(List.of(dto))
-                .when(parser).parseArticles();
+        doReturn(List.of(dto)).when(parser).parseArticles();
         when(syncService.saveOrUpdateArticles(anyList())).thenReturn(1);
 
         assertDoesNotThrow(task::run);
